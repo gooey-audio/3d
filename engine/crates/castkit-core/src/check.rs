@@ -6,7 +6,10 @@
 //! - section-based checks (posts, walls) only run on a closed, one-piece mesh,
 //!   so the kernel is never handed a broken one;
 //! - posts are tracked deterministically (islands sorted by area, then
-//!   position; each post takes at most one island per layer).
+//!   position; each post takes at most one island per layer);
+//! - the footprint in the flat-bottom rule is the part's shadow on the bed, not
+//!   its bounding rectangle, so open frames and rings standing on their whole
+//!   underside pass.
 
 use serde::{Deserialize, Serialize};
 
@@ -171,7 +174,25 @@ pub fn check(mesh: &Mesh, material: Material, bed: f64) -> Printability {
         .map(|f| f.1)
         .sum();
     let base_contact_cm2 = round_to(base / 100.0, 1);
-    if base < 0.3 * size[0] * size[1] {
+    // The kernel only sees a closed, one-piece, finite mesh.
+    let solid = if watertight && pieces == 1 && mesh.is_finite() {
+        match Solid::from_mesh(&mesh) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                fails.push(format!("kernel rejected the mesh: {e}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    // Footprint: the part's shadow on the bed (its bounding rectangle if the mesh
+    // is broken), so a frame standing on its whole underside counts as flat.
+    let footprint = match &solid {
+        Some(s) => Section::from_rings(&s.project(), Fill::Positive).area(),
+        None => size[0] * size[1],
+    };
+    if base < 0.3 * footprint {
         fails.push("less than 30 % of the footprint is on the bed: not flat-bottom down".into());
     }
     let cos_t = (OVERHANG_DEG - 0.5).to_radians().cos(); // 45° chamfers and gussets pass
@@ -214,15 +235,10 @@ pub fn check(mesh: &Mesh, material: Material, bed: f64) -> Printability {
 
     let mut free_standing = vec![];
     let mut thin_wall_z_mm = vec![];
-    if watertight && pieces == 1 && mesh.is_finite() {
-        match Solid::from_mesh(&mesh) {
-            Ok(solid) => {
-                let (posts, thin) = scan(&solid, lo[2], hi[2], &lim);
-                free_standing = posts;
-                thin_wall_z_mm = thin;
-            }
-            Err(e) => fails.push(format!("kernel rejected the mesh: {e}")),
-        }
+    if let Some(solid) = &solid {
+        let (posts, thin) = scan(solid, lo[2], hi[2], &lim);
+        free_standing = posts;
+        thin_wall_z_mm = thin;
     }
     for p in &free_standing {
         if p.height_mm > lim.post_ratio * p.width_mm {

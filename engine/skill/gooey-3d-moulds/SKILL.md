@@ -17,7 +17,7 @@ gooey-audio/3d: a 100 x 100 x 30 mm slab with a through slot and a counterbore.
 | Flat-faced block or slab | **Wood form box**: melamine or MDF, caulked joints | Cheapest and crispest; no printing. Formers: waxed ply strips, steel dowel pins. |
 | Straight-sided part with slots, bosses or holes | **PLA split mould** (`"method": "split"`) | Default for printed moulds. Rigid, prints with normal PLA settings, unbolts instead of flexing. |
 | Curves or shallow undercuts that must peel off | **TPU cup** (`"method": "cup"`) | Works, but slow and fussy to print (see TPU below). |
-| Organic, textured or undercut shapes | **PLA master + silicone** | Print the part itself, seal it, pour silicone round it. |
+| Organic, textured or undercut shapes | **PLA master + silicone** (`"method": "silicone"`) | Print the part itself, seal it, pour silicone round it. castkit builds the pour frame (section 2b). |
 | Waveguides | waveopt Studio's own moulds | TPU halves, quadrants or box mould; `docs/tpu-mould.md` in waveopt. |
 
 ## 2. Build it with castkit, not a copy
@@ -65,6 +65,36 @@ gooey-3d render sheet mould/*.stl --out mould/sheet.png   # look at what was bui
 - **Improve castkit itself** if something's missing (gooey-audio/3d, with a golden
   fixture); don't fork the geometry into a project.
 
+## 2b. Silicone pour frame (`"method": "silicone"`)
+
+For a printed master, castkit builds the box the silicone is poured into. Don't
+draw one by hand.
+
+```json
+{ "castkit": 1, "part": "master.stl", "method": "silicone", "material": "pla",
+  "rotate_deg": [180, 0, 0], "k": { "gap": 8, "cover": 8 }, "out": "mould/" }
+```
+
+- **Pose:** the master stands on a flat sheet (glass, melamine, acrylic) on its
+  lowest z after `rotate_deg`. The frame has no floor; hot-glue its foot to the
+  sheet. Stick the master down too: a printed master floats in silicone.
+- **Shape:** the wall follows the convex outline of the master's plan view, `gap`
+  (8 mm) of silicone away, and rises `cover` (8 mm) plus 2 mm above its highest
+  point. Fill to 2 mm below the brim. Keep the frame: it backs the thin silicone
+  walls during every later pour.
+- **Too wide for the bed:** a 256 mm bed takes a master up to about 220 mm in one
+  piece (`frame`). Wider, the frame comes as `frame-a` and `frame-b`, split
+  across the long side: one M4 bolt (or a binder clip) through the ear at each end
+  of the seam, lined up by a ridge and groove. When the report says
+  `identical_halves`, print either STL twice.
+- **Report:** `silicone.silicone_cm3` is the silicone to buy (times the density on
+  the kit, about 1.1 to 1.2 g/cm³). `sealed_cm3` is air the sheet seals in under
+  the master.
+- **Check the release yourself:** castkit does not test whether the cured silicone
+  comes off the master. Silicone runs through any through hole and under any
+  overhang, so a flanged or hollow master ends up enclosed and the mould has to be
+  cut into two pieces; choose `rotate_deg` and plug holes with that in mind.
+
 ## 3. Check every part (enforced)
 
 `gooey-3d mould build` checks every part it writes and exits non-zero on any failure;
@@ -72,7 +102,8 @@ gooey-3d render sheet mould/*.stl --out mould/sheet.png   # look at what was bui
 run `gooey-3d mould check part.stl --material pla|tpu`:
 
 - closed, one piece, no vertices within 0.001 mm (a slicer welds them into pinches);
-- fits the A1's 256 mm bed, flat-bottom down (30 % of the footprint on the bed);
+- fits the A1's 256 mm bed, flat-bottom down (30 % of its shadow on the bed, so an
+  open frame standing on its whole underside passes);
 - free-standing posts no taller than 3:1 (TPU) or 8:1 (PLA);
 - walls at least 2 mm (TPU) or 1.6 mm (PLA);
 - overhangs over 45° under 0.5 cm² (TPU) or 3 cm² (PLA), with flat bridges up to

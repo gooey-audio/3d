@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::check::{BED_MM, Material, Printability, check, round_to};
 use crate::mesh::{DUP_TOL, Mesh, sha256_hex};
-use crate::mould::{self, CUP_PULL, Release};
+use crate::mould::{self, CUP_PULL, POUR_PULL, PourDims, Release};
 use crate::params::{Bolt, K, KPatch};
 use crate::solid::{KERNEL, Solid};
 
@@ -18,6 +18,8 @@ pub const SPEC_VERSION: u32 = 1;
 pub enum Method {
     Split,
     Cup,
+    /// A pour frame for a silicone mould round a printed master.
+    Silicone,
     /// Waveguide styles: milestone 6, not in v0.1.
     Quadrants,
     Box,
@@ -31,7 +33,8 @@ pub struct Spec {
     /// Spec format version; must be 1.
     pub castkit: u32,
     /// The part, in the casting frame after `rotate_deg`: open top at its lowest
-    /// z, core pulls +z, seam on x = 0. castkit centres it in x and y.
+    /// z, core pulls +z, seam on x = 0. castkit centres it in x and y. For
+    /// `silicone` it is the master, standing on the sheet on its lowest z.
     pub part: String,
     /// The part less any cast-in pins (split only); defaults to the part.
     #[serde(default)]
@@ -95,7 +98,36 @@ pub struct Report {
     pub keys: Option<KeyReport>,
     pub holes: HoleReport,
     pub pour: PourReport,
+    /// Silicone pour frames only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silicone: Option<SiliconeReport>,
     pub ok: bool,
+}
+
+/// A silicone pour frame (`"method": "silicone"`). In this method `pour` is the
+/// silicone: its fill height and volume.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SiliconeReport {
+    pub gap_mm: f64,
+    pub cover_mm: f64,
+    pub wall_mm: f64,
+    pub foot_mm: f64,
+    /// Wall height; the fill line is `pour.fill_height_mm`.
+    pub height_mm: f64,
+    /// Cavity and assembled outside sizes in x and y (the seam ears stand off further in y).
+    pub inner_mm: [f64; 2],
+    pub assembled_mm: [f64; 2],
+    /// Too wide for the bed in one piece: `frame-a` and `frame-b`, bolted on x = 0.
+    pub split: bool,
+    /// The master was turned 90° about z so the seam crosses its long side.
+    pub turned_90: bool,
+    /// `frame-b` is the same shape as `frame-a`: print either STL twice.
+    pub identical_halves: bool,
+    pub master_cm3: f64,
+    /// Silicone to the fill line, everything the pour can reach.
+    pub silicone_cm3: f64,
+    /// Air the sheet seals in under the master; it lifts the master, so fix it down.
+    pub sealed_cm3: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -247,6 +279,8 @@ pub fn build(req: &Request) -> Result<Response, Error> {
     let mut bolts = None;
     let mut keys = None;
     let mut vents = 0;
+    let mut pour = None;
+    let mut silicone = None;
     let cast_solid;
     match spec.method {
         Method::Split => {
@@ -291,6 +325,70 @@ pub fn build(req: &Request) -> Result<Response, Error> {
             let (cup, c) = mould::cup_mould(&part, wall, floor);
             built.push(("cup".into(), cup.clone(), cup, CUP_PULL));
             cast_solid = c;
+        }
+        Method::Silicone => {
+            if req.cast.is_some() || spec.z_part.is_some() || spec.nut_trap || spec.square_ears {
+                return Err(Error::Spec(
+                    "method silicone takes no cast, z_part, nut_trap or square_ears".into(),
+                ));
+            }
+            // A light frame, not a mould block: its own defaults unless the spec says.
+            let or = |v: Option<f64>, d: f64| v.unwrap_or(d);
+            k.wall = or(spec.k.wall, 3.2);
+            k.ear = or(spec.k.ear, 12.0);
+            k.flange = or(spec.k.flange, 5.0);
+            if spec.bolts.is_none() && spec.k.bolt.is_none() {
+                Bolt::M4.apply(&mut k);
+            }
+            let dims = PourDims {
+                gap: or(spec.k.gap, 8.0),
+                cover: or(spec.k.cover, 8.0),
+                wall: k.wall,
+                foot: or(spec.k.foot, 6.0),
+                ear: k.ear,
+                ear_t: k.flange,
+                bolt: k.bolt,
+                key_fit: k.key_fit,
+                segments: k.segments,
+            };
+            let f = mould::pour_frame(&part, &dims, bed).map_err(Error::Mould)?;
+            for (name, m) in &f.parts {
+                built.push((name.clone(), m.clone(), mould::pour_print_pose(name, m), POUR_PULL));
+            }
+            if f.split {
+                bolts = Some(BoltReport {
+                    size: spec.bolts.or(spec.k.bolt.is_none().then_some(Bolt::M4)),
+                    clearance_mm: k.bolt,
+                    seam: f.bolt_y.len(),
+                    hold_down: 0,
+                    seam_z_mm: vec![r4(f.bolt_z)],
+                    seam_y_mm: r4(f.bolt_y[0]),
+                    hold_down_x_mm: 0.0,
+                    nut_trap: false,
+                    square_ears: false,
+                });
+            }
+            pour = Some(PourReport {
+                vents: 0,
+                fill_height_mm: r4(f.fill_height),
+                cast_volume_cm3: round_to(f.silicone_mm3 / 1000.0, 3),
+            });
+            silicone = Some(SiliconeReport {
+                gap_mm: dims.gap,
+                cover_mm: dims.cover,
+                wall_mm: dims.wall,
+                foot_mm: dims.foot,
+                height_mm: r4(f.height),
+                inner_mm: f.inner.map(|v| round_to(v, 1)),
+                assembled_mm: f.outer.map(|v| round_to(v, 1)),
+                split: f.split,
+                turned_90: f.turned,
+                identical_halves: f.identical_halves,
+                master_cm3: round_to(f.master.volume() / 1000.0, 3),
+                silicone_cm3: round_to(f.silicone_mm3 / 1000.0, 3),
+                sealed_cm3: round_to(f.sealed_mm3 / 1000.0, 3),
+            });
+            cast_solid = f.master;
         }
         Method::Quadrants | Method::Box => {
             return Err(Error::Spec(format!(
@@ -340,11 +438,12 @@ pub fn build(req: &Request) -> Result<Response, Error> {
             cast: cast_solid.genus(),
             to_drill: 0,
         },
-        pour: PourReport {
+        pour: pour.unwrap_or(PourReport {
             vents,
             fill_height_mm: r4(chi[2] - clo[2]),
             cast_volume_cm3: round_to(cast_solid.volume() / 1000.0, 3),
-        },
+        }),
+        silicone,
         ok,
     };
     Ok(Response { parts, report })

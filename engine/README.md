@@ -85,8 +85,9 @@ A spec (paths relative to the spec file):
   "k": { "wall": 8.0, "base": 12.7 }, "out": "out/" }
 ```
 
-- `method`: `split` (core + two bolted halves) or `cup`. `quadrants` and `box`
-  (waveguide styles) are milestone 6 and rejected for now.
+- `method`: `split` (core + two bolted halves), `cup`, or `silicone` (a pour
+  frame round a printed master, below). `quadrants` and `box` (waveguide styles)
+  are milestone 6 and rejected for now.
 - The part is given in the casting frame after `rotate_deg`: open top at its
   lowest z, core pulls +z, seam on x = 0. castkit centres it in x and y.
 - `material` is required. `k` overrides the defaults: wall 12, base 10, ear 20,
@@ -96,12 +97,38 @@ A spec (paths relative to the spec file):
 - Optional: `bed` (mm, default 256), `infill` (weight estimate, default 0.4).
 
 Output: one binary float32 STL per part in print pose (halves parting face up,
-core slab down, cup cavity up) and `report.json` (`castkit-report/v1`): per part
+core slab down, cup cavity up, pour frames foot down) and `report.json` (`castkit-report/v1`): per part
 size, pieces, genus, volume, estimated grams, STL sha256, release (undercut per
 mm, overlap at 5 mm, locked, pull) and the full printability report (all twelve
 checker keys); bolts, keys, holes, pour, the resolved parameters, and the castkit
 and kernel versions. `gooey-3d mould build` exits 1 if any part fails a check or is
 locked.
+
+### Silicone pour frames
+
+`"method": "silicone"` takes a printed master instead of a cast part and builds
+the box to pour silicone round it:
+
+```json
+{ "castkit": 1, "part": "master.stl", "method": "silicone", "material": "pla",
+  "rotate_deg": [180, 0, 0], "k": { "gap": 8, "cover": 8 }, "out": "mould/" }
+```
+
+- The master stands on a flat sheet (glass, melamine, acrylic) on its lowest z
+  after `rotate_deg`. The frame has no floor: seal its foot to the sheet with hot
+  glue.
+- The wall follows the convex outline of the master's plan view, `gap` away, and
+  rises `cover` plus 2 mm above its highest point. `k` defaults here: gap 8,
+  cover 8, wall 3.2, foot 6 (flange width, 0 for none), ear 12, flange 5 (ear
+  thickness), bolt 4.5 (M4), key_fit 0.3.
+- A frame that fits the bed is one part, `frame`. A wider one is split on x = 0
+  into `frame-a` and `frame-b`: an ear at each end of the seam takes one bolt, and
+  a vertical ridge and groove line the halves up. The master is turned 90° first
+  if its long side runs along y. For a master with half-turn symmetry the two
+  halves are the same shape (`identical_halves`), so either STL can be printed twice.
+- The report's `silicone` block gives the cavity and assembled sizes, the silicone
+  volume to the fill line (also `pour.cast_volume_cm3`) and `sealed_cm3`: air the
+  sheet seals in under the master, which the silicone cannot reach.
 
 Every part also passes a postcondition before it is written: after a float32
 round-trip and a slicer-style weld it is closed, one piece, with no vertex pairs
