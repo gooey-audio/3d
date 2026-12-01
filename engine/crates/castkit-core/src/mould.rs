@@ -1,5 +1,5 @@
-//! Split moulds (core + two bolted halves), one-piece cups, release checks and
-//! print poses. A port of waveopt's `mouldkit.py`; comments name the reference
+//! Split moulds (core + two bolted halves), one-piece cups, silicone pour frames,
+//! release checks and print poses. A port of waveopt's `mouldkit.py`; comments name the reference
 //! function each item reproduces.
 
 use crate::mesh::{cross, norm, sub};
@@ -477,3 +477,283 @@ pub fn cup_mould(part: &Solid, wall: f64, floor: f64) -> (Solid, Solid) {
 
 /// Cup pull: the cup drops away from the cast (the cast lifts out along +z).
 pub const CUP_PULL: V3 = [0.0, 0.0, -1.0];
+
+// ------------------------------------------------------------------ silicone pour frame
+
+/// Wall above the silicone's fill line (mm).
+pub const POUR_FREEBOARD: f64 = 2.0;
+/// Thickness of the foot flange (mm).
+pub const POUR_FOOT_T: f64 = 2.4;
+/// Seam key: a vertical ridge this high, this wide at its root and at its tip (mm).
+const POUR_KEY: (f64, f64, f64) = (1.2, 2.4, 1.2);
+
+/// Dimensions of a silicone pour frame (mm).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PourDims {
+    /// Silicone between the master and the wall.
+    pub gap: f64,
+    /// Silicone over the master's highest point.
+    pub cover: f64,
+    pub wall: f64,
+    /// Width of the foot flange round the outside.
+    pub foot: f64,
+    /// How far a seam ear stands off the wall, and its thickness (per half).
+    pub ear: f64,
+    pub ear_t: f64,
+    /// Seam bolt clearance hole.
+    pub bolt: f64,
+    pub key_fit: f64,
+    pub segments: i32,
+}
+
+/// A built pour frame, standing on z = 0 round the master.
+pub struct PourFrame {
+    /// `frame`, or `frame-a` (x < 0) and `frame-b` (x > 0) when it is split.
+    pub parts: Vec<(String, Solid)>,
+    /// The master as the frame was built round it: on z = 0, turned if `turned`.
+    pub master: Solid,
+    pub height: f64,
+    pub fill_height: f64,
+    /// Cavity and assembled outside sizes in x and y.
+    pub inner: [f64; 2],
+    pub outer: [f64; 2],
+    pub split: bool,
+    /// The master was turned 90° about z so the seam crosses its long side.
+    pub turned: bool,
+    /// `frame-b` is `frame-a` turned 180°: one STL printed twice would do.
+    pub identical_halves: bool,
+    /// Seam bolt centres (y, +y side first) and their height.
+    pub bolt_y: Vec<f64>,
+    pub bolt_z: f64,
+    /// Silicone to fill the frame, and air the sheet seals off under the master.
+    pub silicone_mm3: f64,
+    pub sealed_mm3: f64,
+}
+
+/// A bottomless frame for pouring silicone round a printed master
+/// (`"method": "silicone"`). The master stands on a flat sheet on its lowest z;
+/// the wall follows the convex outline of its plan view, `gap` away, and rises
+/// `cover` + [`POUR_FREEBOARD`] above it. A frame wider than `bed` is split on
+/// x = 0 into two halves that bolt together through an ear at each end of the
+/// seam, lined up by a vertical ridge and groove.
+pub fn pour_frame(master: &Solid, d: &PourDims, bed: f64) -> Result<PourFrame, String> {
+    if !(d.gap >= 1.0 && d.wall >= 1.6 && d.cover >= 0.0 && d.foot >= 0.0) {
+        return Err("silicone: needs gap >= 1, wall >= 1.6, cover >= 0 and foot >= 0 (mm)".into());
+    }
+    let (lo, hi) = master.bounds();
+    let mut master = master.translate([0.0, 0.0, -lo[2]]);
+    let margin = d.gap + d.wall + d.foot;
+    let size = [hi[0] - lo[0] + 2.0 * margin, hi[1] - lo[1] + 2.0 * margin];
+    let split = size[0].max(size[1]) > bed;
+    let turned = split && size[1] > size[0];
+    if turned {
+        master = master.affine([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3]);
+    }
+
+    let plan = plan_hull(&master);
+    if plan.len() < 3 {
+        return Err("silicone: the master has no plan area".into());
+    }
+    let plan = Section::from_rings(&[plan], Fill::Positive);
+    let inner = plan.offset(d.gap, Join::Round, 0);
+    let outer = plan.offset(d.gap + d.wall, Join::Round, 0);
+    let foot = plan.offset(margin, Join::Round, 0);
+    let height = snap(hi[2] - lo[2] + d.cover + POUR_FREEBOARD);
+    let fill_height = hi[2] - lo[2] + d.cover;
+    let mut ring = outer.difference(&inner).extrude(height);
+    if d.foot > 0.0 {
+        ring = ring.union(&foot.difference(&inner).extrude(POUR_FOOT_T));
+    }
+
+    // Silicone: what the cavity holds up to the fill line, less the master. Pieces
+    // cut off from the pour are air the sheet seals in under the master.
+    let mut pools: Vec<f64> = inner
+        .extrude(fill_height)
+        .difference(&master)
+        .decompose()
+        .iter()
+        .map(Solid::volume)
+        .collect();
+    pools.sort_by(|a, b| b.partial_cmp(a).unwrap());
+    let silicone_mm3 = pools.first().copied().unwrap_or(0.0);
+    let sealed_mm3 = pools.iter().skip(1).sum();
+
+    let span = |s: &Section| {
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for p in s.rings().iter().flatten() {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        [hi[0] - lo[0], hi[1] - lo[1]]
+    };
+    let mut out = PourFrame {
+        parts: vec![],
+        master,
+        height,
+        fill_height,
+        inner: span(&inner),
+        outer: span(if d.foot > 0.0 { &foot } else { &outer }),
+        split,
+        turned,
+        identical_halves: false,
+        bolt_y: vec![],
+        bolt_z: height / 2.0,
+        silicone_mm3,
+        sealed_mm3,
+    };
+    if !split {
+        out.parts.push(("frame".into(), ring));
+        return Ok(out);
+    }
+
+    if d.ear < d.bolt + 5.0 || d.ear_t < 2.0 || height < d.bolt + 6.0 {
+        return Err(format!(
+            "silicone: a {} mm seam bolt needs ears at least {} mm long and 2 mm thick, and a frame {} mm tall",
+            d.bolt,
+            d.bolt + 5.0,
+            d.bolt + 6.0
+        ));
+    }
+    // Where the wall's outer face crosses the seam, on the +y and -y sides.
+    let seam = crossings_x0(&outer.rings());
+    let (Some(&y_neg), Some(&y_pos)) = (seam.first(), seam.last()) else {
+        return Err("silicone: the seam on x = 0 misses the wall".into());
+    };
+    let t = d.ear_t;
+    let cavity = inner.extrude(height + 2.0).translate([0.0, 0.0, -1.0]);
+    let mut ears = vec![];
+    let mut holes = vec![];
+    for (sy, y) in [(1.0, y_pos), (-1.0, y_neg)] {
+        let (a, b) = (y - sy * d.wall / 2.0, y + sy * d.ear);
+        ears.push(Solid::cuboid(-t, t, a.min(b), a.max(b), 0.0, height));
+        let by = y + sy * d.ear / 2.0;
+        holes.push(rod(Axis::X, [-2.0 * t, by, out.bolt_z], 4.0 * t, d.bolt, d.segments));
+        out.bolt_y.push(by);
+    }
+    let frame = ring
+        .union(&Solid::union_all(&ears).difference(&cavity))
+        .difference(&Solid::union_all(&holes));
+    let (right, left) = frame.split_by_plane([1.0, 0.0, 0.0], 0.0);
+
+    // Keys run the full height, so they print without overhang: a ridge on a's +y
+    // seam face and on b's -y face, each in a groove on the other half.
+    let (kh, kw0, kw1) = POUR_KEY;
+    let key = |sx: f64, y: f64, grow: f64, z0: f64, z1: f64| {
+        let (w0, w1, depth) = (kw0 / 2.0 + grow, kw1 / 2.0 + grow, kh + grow);
+        let pts: Ring = [[-0.5, -w0], [depth, -w1], [depth, w1], [-0.5, w0]]
+            .iter()
+            .map(|p| [sx * p[0], y + p[1]])
+            .collect();
+        // NonZero: mirroring flips the winding.
+        Section::from_rings(&[pts], Fill::NonZero)
+            .extrude(z1 - z0)
+            .translate([0.0, 0.0, z0])
+    };
+    let (ky_pos, ky_neg) = (y_pos + 0.5, y_neg - 0.5);
+    let ridge = |sx: f64, y: f64| key(sx, y, 0.0, 0.0, height);
+    let groove = |sx: f64, y: f64| key(sx, y, d.key_fit, -1.0, height + 1.0);
+    let a = left.union(&ridge(1.0, ky_pos)).difference(&groove(-1.0, ky_neg));
+    let b = right.union(&ridge(-1.0, ky_neg)).difference(&groove(1.0, ky_pos));
+
+    let clash = a.intersection(&b).volume();
+    if clash > 1e-3 {
+        return Err(format!("silicone: the two halves overlap by {clash:.3} mm³"));
+    }
+    let b_turned = half_turn(&b);
+    let diff = a.difference(&b_turned).volume() + b_turned.difference(&a).volume();
+    out.identical_halves = diff <= 1e-6 * a.volume();
+    out.parts = vec![("frame-a".into(), a), ("frame-b".into(), b)];
+    Ok(out)
+}
+
+/// Turn 180° about z (exact, unlike a rotation by angle).
+fn half_turn(m: &Solid) -> Solid {
+    m.affine([[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3])
+}
+
+/// Print pose of a pour-frame part: foot on the bed, `frame-b` turned to match
+/// `frame-a`. Centred on x and y.
+pub fn pour_print_pose(name: &str, m: &Solid) -> Solid {
+    if name == "frame-b" {
+        return on_bed(&half_turn(m));
+    }
+    on_bed(m)
+}
+
+/// A pour frame lifts straight off the cured block.
+pub const POUR_PULL: V3 = [0.0, 0.0, 1.0];
+
+/// Convex outline of the plan view, counter-clockwise, thinned to 0.01 mm.
+fn plan_hull(m: &Solid) -> Ring {
+    let mut pts: Ring = m.to_mesh().verts.iter().map(|v| [v[0], v[1]]).collect();
+    pts.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap().then(a[1].partial_cmp(&b[1]).unwrap()));
+    pts.dedup();
+    let turn = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let chain = |it: &mut dyn Iterator<Item = [f64; 2]>| {
+        let mut h: Ring = vec![];
+        for p in it {
+            while h.len() >= 2 && turn(h[h.len() - 2], h[h.len() - 1], p) <= 0.0 {
+                h.pop();
+            }
+            h.push(p);
+        }
+        h.pop();
+        h
+    };
+    let mut hull = chain(&mut pts.iter().copied());
+    hull.extend(chain(&mut pts.iter().rev().copied()));
+    thin_ring(&hull, 0.01)
+}
+
+/// Drop the vertices of a convex ring that lie within `tol` of the chord across
+/// their neighbours (Douglas-Peucker between the two ends of the ring in x).
+fn thin_ring(ring: &[[f64; 2]], tol: f64) -> Ring {
+    let n = ring.len();
+    if n < 4 {
+        return ring.to_vec();
+    }
+    let far = (0..n)
+        .max_by(|&i, &j| ring[i][0].partial_cmp(&ring[j][0]).unwrap())
+        .unwrap();
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[far] = true;
+    // Spans are index ranges going forward round the ring; `b` may wrap to 0.
+    let mut stack = vec![(0, far), (far, n)];
+    while let Some((a, b)) = stack.pop() {
+        let (pa, pb) = (ring[a], ring[b % n]);
+        let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
+        let len = dx.hypot(dy).max(1e-12);
+        let mut worst = (tol, a);
+        for (i, p) in ring.iter().enumerate().take(b).skip(a + 1) {
+            let dist = ((p[0] - pa[0]) * dy - (p[1] - pa[1]) * dx).abs() / len;
+            if dist > worst.0 {
+                worst = (dist, i);
+            }
+        }
+        if worst.1 != a {
+            keep[worst.1] = true;
+            stack.push((a, worst.1));
+            stack.push((worst.1, b));
+        }
+    }
+    (0..n).filter(|&i| keep[i]).map(|i| ring[i]).collect()
+}
+
+/// The y values where rings cross x = 0, ascending.
+fn crossings_x0(rings: &[Ring]) -> Vec<f64> {
+    let mut ys = vec![];
+    for r in rings {
+        let n = r.len();
+        for i in 0..n {
+            let (a, b) = (r[i], r[(i + 1) % n]);
+            if (a[0] > 0.0) != (b[0] > 0.0) {
+                ys.push(a[1] + (b[1] - a[1]) * (0.0 - a[0]) / (b[0] - a[0]));
+            }
+        }
+    }
+    ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    ys
+}

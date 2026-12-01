@@ -16,6 +16,7 @@ pub const USAGE: &str = "usage:
   gooey-3d mould build SPEC.json [--check] [--strict] [--out DIR]
       Build the mould a spec asks for: one binary STL per part (print pose) and
       report.json in the spec's `out` directory (relative to the spec).
+      Methods: split, cup, silicone (a pour frame round a printed master).
       --check   rebuild and compare with the committed report.json; write nothing
       --strict  with --check, an STL hash mismatch is a failure, not a warning
   gooey-3d mould check PART.stl --material pla|tpu [--bed 256]
@@ -105,6 +106,21 @@ fn build(args: &[String]) -> Result<ExitCode, String> {
         }
         if p.release.locked {
             println!("         locked: {} cm³ overlap after 5 mm", p.release.overlap_5mm_cm3);
+        }
+    }
+    if let Some(s) = &res.report.silicone {
+        println!(
+            "silicone {:.0} cm³ to a fill line {:.1} mm up ({} mm frame)",
+            s.silicone_cm3, res.report.pour.fill_height_mm, s.height_mm
+        );
+        if s.sealed_cm3 > 0.0 {
+            println!(
+                "         {:.0} cm³ of air sealed under the master: fix it down",
+                s.sealed_cm3
+            );
+        }
+        if s.identical_halves {
+            println!("         frame-a and frame-b are the same shape: print either twice");
         }
     }
     println!("wrote {}", report_path.display());

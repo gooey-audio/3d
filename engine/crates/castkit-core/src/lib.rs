@@ -1,6 +1,7 @@
 //! castkit: casting-mould geometry and printability checks.
 //!
-//! - [`mould`]: split moulds (core + two bolted halves), cups, release, print poses.
+//! - [`mould`]: split moulds (core + two bolted halves), cups, silicone pour frames,
+//!   release, print poses.
 //! - [`check`]: printability of a printed part (PLA or TPU).
 //! - [`api`]: the request/response contract shared by the CLI and the wasm package.
 //!

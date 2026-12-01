@@ -41,8 +41,12 @@ fn rust_matches_the_python_reference() {
     let mut failures = vec![];
     for dir in fixtures() {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
-        let reference: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(dir.join("reference/reference.json")).unwrap()).unwrap();
+        // Methods the Python mouldkit never had (silicone) have no reference.
+        let Ok(reference) = std::fs::read(dir.join("reference/reference.json")) else {
+            assert!(name.starts_with("silicone"), "{name}: no reference/");
+            continue;
+        };
+        let reference: serde_json::Value = serde_json::from_slice(&reference).unwrap();
         let res = rebuild(&dir);
         let ref_parts = reference["parts"].as_object().unwrap();
         assert_eq!(ref_parts.len(), res.parts.len(), "{name}: part count");

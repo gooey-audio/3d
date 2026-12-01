@@ -1,0 +1,189 @@
+{
+  "bolts": {
+    "clearance_mm": 4.5,
+    "hold_down": 0,
+    "hold_down_x_mm": 0.0,
+    "nut_trap": false,
+    "seam": 2,
+    "seam_y_mm": 92.2,
+    "seam_z_mm": [
+      14.0
+    ],
+    "size": "M4",
+    "square_ears": false
+  },
+  "castkit": "0.1.0",
+  "frame": null,
+  "holes": {
+    "cast": 1,
+    "to_drill": 0
+  },
+  "k": {
+    "base": 10.0,
+    "bolt": 4.5,
+    "bolt_spacing": 50.0,
+    "ear": 12.0,
+    "flange": 5.0,
+    "key": 3.0,
+    "key_fit": 0.3,
+    "nut_af": 7.0,
+    "nut_fit": 0.3,
+    "pocket": 12.0,
+    "segments": 32,
+    "vent": 3.0,
+    "vent_spacing": 40.0,
+    "wall": 3.2
+  },
+  "kernel": "manifold-csg 0.4.2 (manifold-csg-sys 3.5.106, Manifold 3.5)",
+  "keys": null,
+  "material": "pla",
+  "method": "silicone",
+  "ok": true,
+  "parts": [
+    {
+      "est_g": 23.0,
+      "file": "frame-a.stl",
+      "genus": 2,
+      "name": "frame-a",
+      "pieces": 1,
+      "printability": {
+        "base_contact_cm2": 40.1,
+        "bridged_cm2": 0.0,
+        "fails": [],
+        "free_standing": [
+          {
+            "at_xy_mm": [
+              65.5,
+              -95.8
+            ],
+            "height_mm": 4.5,
+            "width_mm": 3.8
+          },
+          {
+            "at_xy_mm": [
+              65.5,
+              95.8
+            ],
+            "height_mm": 4.5,
+            "width_mm": 3.8
+          }
+        ],
+        "material": "pla",
+        "near_duplicate_vertices": 0,
+        "ok": true,
+        "overhang_cm2": 0.35,
+        "pieces": 1,
+        "size_mm": [
+          138.4,
+          196.4,
+          28.0
+        ],
+        "thin_wall_z_mm": [],
+        "watertight": true
+      },
+      "release": {
+        "locked": false,
+        "overlap_5mm_cm3": 0.0,
+        "pull": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "undercut_cm3_per_mm": 0.0
+      },
+      "size_mm": [
+        138.4,
+        196.4,
+        28.0
+      ],
+      "stl_sha256": "38742db1ec4505073e6e57a865ed18dcddbdc43f748bf7ade8d7455c8d6d0236",
+      "volume_mm3": 46905.7
+    },
+    {
+      "est_g": 23.0,
+      "file": "frame-b.stl",
+      "genus": 2,
+      "name": "frame-b",
+      "pieces": 1,
+      "printability": {
+        "base_contact_cm2": 40.1,
+        "bridged_cm2": 0.0,
+        "fails": [],
+        "free_standing": [
+          {
+            "at_xy_mm": [
+              65.5,
+              -95.8
+            ],
+            "height_mm": 4.5,
+            "width_mm": 3.8
+          },
+          {
+            "at_xy_mm": [
+              65.5,
+              95.8
+            ],
+            "height_mm": 4.5,
+            "width_mm": 3.8
+          }
+        ],
+        "material": "pla",
+        "near_duplicate_vertices": 0,
+        "ok": true,
+        "overhang_cm2": 0.35,
+        "pieces": 1,
+        "size_mm": [
+          138.4,
+          196.4,
+          28.0
+        ],
+        "thin_wall_z_mm": [],
+        "watertight": true
+      },
+      "release": {
+        "locked": false,
+        "overlap_5mm_cm3": 0.0,
+        "pull": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "undercut_cm3_per_mm": 0.0
+      },
+      "size_mm": [
+        138.4,
+        196.4,
+        28.0
+      ],
+      "stl_sha256": "b456b509a161171946d8cd6203bab300a2b606133f1be205cf81da1ecdd8155f",
+      "volume_mm3": 46905.7
+    }
+  ],
+  "pour": {
+    "cast_volume_cm3": 468.128,
+    "fill_height_mm": 26.0,
+    "vents": 0
+  },
+  "schema": "castkit-report/v1",
+  "silicone": {
+    "assembled_mm": [
+      274.4,
+      184.4
+    ],
+    "cover_mm": 8.0,
+    "foot_mm": 6.0,
+    "gap_mm": 8.0,
+    "height_mm": 28.0,
+    "identical_halves": true,
+    "inner_mm": [
+      256.0,
+      166.0
+    ],
+    "master_cm3": 616.113,
+    "sealed_cm3": 19.2,
+    "silicone_cm3": 468.128,
+    "split": true,
+    "turned_90": false,
+    "wall_mm": 3.2
+  }
+}

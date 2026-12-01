@@ -75,6 +75,12 @@ pub struct KPatch {
     pub nut_fit: Option<f64>,
     /// Cup moulds only: floor under the part's open face.
     pub floor: Option<f64>,
+    /// Silicone pour frames only: silicone between the master and the wall.
+    pub gap: Option<f64>,
+    /// Silicone pour frames only: silicone over the master's highest point.
+    pub cover: Option<f64>,
+    /// Silicone pour frames only: width of the foot flange (0 for none).
+    pub foot: Option<f64>,
 }
 
 impl KPatch {
