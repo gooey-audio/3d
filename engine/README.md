@@ -452,6 +452,40 @@ local axes. It is a finish, not geometry: model the panel, splatter it in the ma
 experiments without touching committed files. Overrides need `--out`.
 `gooey-3d render info scene.json` prints the resolved scene, bounds and GPU adapter.
 
+### Example environments
+
+| Meadow | Living room |
+| --- | --- |
+| ![Speaker standing in grass with a hedge in the distance](docs/render-meadow.png) | ![The same speaker on an oak sideboard with books, a vase, and wall art](docs/render-living-room.png) |
+
+The meadow uses STL meshes for the terrain, grass, and shrubs. The HDRI supplies
+daylight, and `camera.fit` frames just the speaker. The living room uses the
+built-in room geometry and window light.
+
+From `engine/`, generate the sample STLs and scenes with Python 3, then render
+whichever scene you want. The meadow needs the 1K [Meadow 2 HDRI][meadow-hdri]
+(CC0, Sergej Majboroda). The scene checks the downloaded file's SHA-256.
+
+```sh
+python3 examples/render-environments/build-scenes.py .context/environments
+gooey-3d render scene .context/environments/living-room.json \
+    --library fixtures/render/materials.json --out .context/environments/living-room.png
+
+curl -fL https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr \
+    -o .context/environments/meadow-light.hdr
+gooey-3d render scene .context/environments/meadow.json \
+    --library fixtures/render/materials.json --out .context/environments/meadow.png
+```
+
+Apply the same [living-room settings](examples/render-environments/living-room.env.json)
+to an existing scene with `--env examples/render-environments/living-room.env.json`.
+Use a library with the room finishes listed above. For larger models, increase the
+sideboard depth as needed. To reuse the meadow, replace the speaker parts in the
+generated assembly, place your model at ground level, and list its part or instance
+IDs in `camera.fit`.
+
+[meadow-hdri]: https://polyhaven.com/a/meadow_2
+
 ### Committed renders: projects, `sync` and `check`
 
 A `gooey-3d.json` marks a project root:
