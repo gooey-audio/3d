@@ -252,6 +252,26 @@ def box(low, high):
     )
 
 
+def build_studio_sweep(assembly):
+    radius = 2000
+    curve_start = -180
+    half_width = 2500
+    profile = [(0, 1500)]
+    # Sweep the floor into the wall with a tangent quarter-circle.
+    for i in range(49):
+        angle = (math.pi / 2) * i / 48
+        profile.append(
+            (radius * (1 - math.cos(angle)), curve_start - radius * math.sin(angle))
+        )
+    profile.append((2500, curve_start - radius))
+    faces = []
+    for (y0, z0), (y1, z1) in zip(profile, profile[1:]):
+        a, b = (-half_width, y0, z0), (half_width, y0, z0)
+        c, d = (half_width, y1, z1), (-half_width, y1, z1)
+        faces.extend([(a, b, c), (a, c, d)])
+    assembly.mesh("studio-sweep", faces, {"color": "#548b65", "roughness": 0.83})
+
+
 def build_gallery(assembly):
     assembly.mesh(
         "gallery-floor",
@@ -375,6 +395,22 @@ def main():
             "fit": ["sphere", "@furniture"],
         },
         environment=json.loads(room.read_text(encoding="utf-8")),
+    )
+
+    studio = Assembly(output)
+    build_studio_sweep(studio)
+    subject.write("studio", studio)
+    write_scene(
+        output,
+        "studio",
+        environment={"type": "studio", "intensity": 1.0, "rotation_deg": -9},
+        ground={"shadow_catcher": False},
+        camera={
+            "view": [0.08, 0.16, 1],
+            "fov": 30,
+            "padding": 0.53,
+            "fit": ["sphere"],
+        },
     )
 
     gallery = Assembly(output)

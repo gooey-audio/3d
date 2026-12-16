@@ -457,18 +457,20 @@ experiments without touching committed files. Overrides need `--out`.
 Each scene uses the same red sphere to show how the environment changes the
 lighting, shadows, and reflections.
 
-| Living room | Concrete gallery |
-| --- | --- |
-| ![Red sphere on an oak sideboard with books, a vase, and wall art](docs/render-living-room.png) | ![Red sphere on a concrete plinth in a gallery](docs/render-gallery.png) |
+| Living room | Concrete gallery | Seamless studio |
+| --- | --- | --- |
+| ![Red sphere on an oak sideboard with books, a vase, and wall art](docs/render-living-room.png) | ![Red sphere on a concrete plinth in a gallery](docs/render-gallery.png) | ![Red sphere on a seamless green studio backdrop with a soft shadow](docs/render-studio.png) |
 
 | Meadow | Desert dunes | Snowy clearing |
 | --- | --- | --- |
 | ![Red sphere in grass with a hedge in the distance](docs/render-meadow.png) | ![Red sphere among sand dunes and stones](docs/render-dunes.png) | ![Red sphere in a snowy clearing with pines](docs/render-snow.png) |
 
 The living room uses the built-in room geometry and window light. The gallery
-uses STL meshes and the built-in studio lighting. All three outdoor scenes use
-STL terrain and share the 1K [Meadow 2 HDRI][meadow-hdri] for daylight (CC0, Sergej
-Majboroda). The scenes check the downloaded file's SHA-256.
+and seamless studio use STL meshes and the built-in studio lights. The studio
+floor curves up into the backdrop so it catches shadows without a visible
+horizon. All three outdoor scenes use STL terrain and share the 1K
+[Meadow 2 HDRI][meadow-hdri] for daylight (CC0, Sergej Majboroda). The scenes
+check the downloaded file's SHA-256.
 
 From `engine/`, generate the example STLs and scene files with Python 3. Use the
 scene filename to choose which environment to render.
@@ -477,8 +479,10 @@ scene filename to choose which environment to render.
 python3 examples/render-environments/build-scenes.py .context/environments
 gooey-3d render scene .context/environments/living-room.json \
     --library fixtures/render/materials.json --out .context/environments/living-room.png
-gooey-3d render scene .context/environments/gallery.json \
-    --out .context/environments/gallery.png
+for scene in gallery studio; do
+    gooey-3d render scene ".context/environments/$scene.json" \
+        --out ".context/environments/$scene.png"
+done
 
 curl -fL https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr \
     -o .context/environments/meadow-light.hdr
@@ -487,6 +491,9 @@ for scene in meadow dunes snow; do
         --out ".context/environments/$scene.png"
 done
 ```
+
+Change the studio backdrop color with
+`--set 'materials.studio-sweep.color="#315b75"'` on the studio render.
 
 Apply the same [living-room settings](examples/render-environments/living-room.env.json)
 to an existing scene with `--env examples/render-environments/living-room.env.json`.
