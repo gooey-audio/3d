@@ -454,35 +454,46 @@ experiments without touching committed files. Overrides need `--out`.
 
 ### Example environments
 
-| Meadow | Living room |
+Each scene uses the same red sphere to show how the environment changes the
+lighting, shadows, and reflections.
+
+| Living room | Concrete gallery |
 | --- | --- |
-| ![Speaker standing in grass with a hedge in the distance](docs/render-meadow.png) | ![The same speaker on an oak sideboard with books, a vase, and wall art](docs/render-living-room.png) |
+| ![Red sphere on an oak sideboard with books, a vase, and wall art](docs/render-living-room.png) | ![Red sphere on a concrete plinth in a gallery](docs/render-gallery.png) |
 
-The meadow uses STL meshes for the terrain, grass, and shrubs. The HDRI supplies
-daylight, and `camera.fit` frames just the speaker. The living room uses the
-built-in room geometry and window light.
+| Meadow | Desert dunes | Snowy clearing |
+| --- | --- | --- |
+| ![Red sphere in grass with a hedge in the distance](docs/render-meadow.png) | ![Red sphere among sand dunes and stones](docs/render-dunes.png) | ![Red sphere in a snowy clearing with pines](docs/render-snow.png) |
 
-From `engine/`, generate the sample STLs and scenes with Python 3, then render
-whichever scene you want. The meadow needs the 1K [Meadow 2 HDRI][meadow-hdri]
-(CC0, Sergej Majboroda). The scene checks the downloaded file's SHA-256.
+The living room uses the built-in room geometry and window light. The gallery
+uses STL meshes and the built-in studio lighting. All three outdoor scenes use
+STL terrain and share the 1K [Meadow 2 HDRI][meadow-hdri] for daylight (CC0, Sergej
+Majboroda). The scenes check the downloaded file's SHA-256.
+
+From `engine/`, generate the example STLs and scene files with Python 3. Use the
+scene filename to choose which environment to render.
 
 ```sh
 python3 examples/render-environments/build-scenes.py .context/environments
 gooey-3d render scene .context/environments/living-room.json \
     --library fixtures/render/materials.json --out .context/environments/living-room.png
+gooey-3d render scene .context/environments/gallery.json \
+    --out .context/environments/gallery.png
 
 curl -fL https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr \
     -o .context/environments/meadow-light.hdr
-gooey-3d render scene .context/environments/meadow.json \
-    --library fixtures/render/materials.json --out .context/environments/meadow.png
+for scene in meadow dunes snow; do
+    gooey-3d render scene ".context/environments/$scene.json" \
+        --out ".context/environments/$scene.png"
+done
 ```
 
 Apply the same [living-room settings](examples/render-environments/living-room.env.json)
 to an existing scene with `--env examples/render-environments/living-room.env.json`.
 Use a library with the room finishes listed above. For larger models, increase the
-sideboard depth as needed. To reuse the meadow, replace the speaker parts in the
-generated assembly, place your model at ground level, and list its part or instance
-IDs in `camera.fit`.
+sideboard depth as needed. To put your own model in any of the scenes, replace
+the sphere in the generated assembly. Place your model's base at `y = 0` and
+replace `"sphere"` in `camera.fit` with its part or instance IDs.
 
 [meadow-hdri]: https://polyhaven.com/a/meadow_2
 
